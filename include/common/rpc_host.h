@@ -7,16 +7,13 @@
 这个系列不需要calling convention,因为需要指示的一般都是出现在编译器不知道的情况 例如跨编译器 或者汇编实现 而这个的函数定义和实现(.c .h)都是在同一个编译器内部 所以不需要指示 编译器会自动选择并且对应 不同的平台编译不同的就可以了
 
 */
-
-
-
 #pragma once
 #include <stdio.h>
 #include <stdlib.h>
 #if !defined(__STDC_VERSION__) || !defined(__GNUC__) || (__STDC_VERSION__ < 2023L)
 #error "wrong platform"
 #endif
-
+//#pragma poison umonitor
 
 /*
 
@@ -188,3 +185,5 @@ extern bool host_rpc_set_dispatch(
 extern bool host_rpc_dispatch(
   host_rpc_ctx* ctx
 );
+
+

@@ -123,6 +123,8 @@ void __myatomic_erms_ca_memmove(void* src,void* dest,unsigned long length) {
     : "rdi","rsi","rcx"
   );    
 }
+
+//todo 以下的
 //__myatomic_erms_ca_memswap(void* src,void* dest,unsigned long length);
 
 //__myatomic_sse_ca_memmove(void* src,void* dest,unsigned long length);
@@ -138,7 +140,7 @@ void __myatomic_erms_ca_memmove(void* src,void* dest,unsigned long length) {
 
 
 
-
+//examples : 
 //ERMS
 static void __myatomic_memcpy_cached_rep(void* src,void* dest,unsigned long length) {
   bool src_err = ((unsigned long)src & (64 - 1));
@@ -183,6 +185,7 @@ static void __myatomic_memcpy_nt_avx(void* src,void* dest,unsigned long length) 
     );
   }
 }
+
 #pragma GCC pop_options
 
 //如果不支持AVX 可以试试SSE2 xmm(128) 16字节
@@ -215,7 +218,7 @@ static void __myatomic_memcpy_nt_sse(void* src,void* dest,unsigned long length) 
 }
 #pragma GCC pop_options
 
-
+//examples : end
 
 [[gnu::sysv_abi]] bool __myatomic_write(void* volatile _in_addr, void* volatile _in_value_addr,
                       unsigned int number) {

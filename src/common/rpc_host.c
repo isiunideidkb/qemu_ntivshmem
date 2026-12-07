@@ -1,6 +1,8 @@
 /*
   implementation and internals for include/common/rpc_host.h
   a abstract OS independent,rpc management API
+  //todo int ABI,hugeshm 布局 有问题 需要修复 解除限制
+  //todo 重新写notifier waiter
 */
 
 #if !defined(__STDC_VERSION__) || !defined(__GNUC__) || (__STDC_VERSION__ < 2023L)
@@ -8,6 +10,8 @@
 #endif
 
 //todo macro options check : ok
+
+
 #ifdef _ENABLE_LOG
 #define LOG(ct,...) printf("[INFO]" ct "\n" __VA_OPT__(,) __VA_ARGS__);
 #define WARN(ct,...) printf("[WARN]" ct "\n" __VA_OPT__(,) __VA_ARGS__);
@@ -160,10 +164,6 @@ static bool default_notifier(unsigned long offset,host_rpc_ctx* rpc_ctx)
 {
   return false;
 }
-//tood export wrapped default_notifier to custom_request_notify
-//calling sequence  host_wait -> qemu_inside -> qemu_add_eventfd -> qemu caught the eventfd(guest wrote the data which host want) -> directly return -> host_wait_return
-//need no check the flag
-//these custom_request_* related routine does not defined by rpc_host.c/h
 
 
 extern host_rpc_ctx* host_rpc_new_ctx(
@@ -284,7 +284,6 @@ extern bool host_rpc_check_stage(host_rpc_ctx* ctx,enum host_rpc_state stage)
     if(ctx->cur_state != stage)
       goto failure;
     ctx->cur_state = DHH;
-    //todo check
     if (!host_rpc_check(ctx)) {
       ctx->cur_state = stage;
       goto failure;
@@ -371,6 +370,7 @@ static bool host_hello_handshake(host_rpc_ctx* ctx)
   bool* cap_mask_addr = ((bool*)(ctx->start_addr))+2;
   [[deprecated]] if(ctx->is_umonitor) {
     __host_wait_umonitor(ctx->start_addr);
+    abort();
   }
   else {
     if(!(ctx->system_waiter))
@@ -392,8 +392,9 @@ static bool host_dispatch_handshake(host_rpc_ctx* ctx)
 {
   WRITE_HANDSHAKE(ctx);
   bool* cap_mask_addr = ((bool*)(ctx->start_addr))+1;  
-  if(ctx->is_umonitor) {
+  [[deprecated]] if(ctx->is_umonitor) {
     __host_wait_umonitor(ctx->start_addr);
+    abort();
   }
   else {
     LOG("using system waiter");
