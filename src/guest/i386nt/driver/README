@@ -1,5 +1,6 @@
 guest(i386nt) kernel driver which was written by LLM partialy(but i dominated the key part of procedure)
 
+You need to install WDK(recommended WDK7.1) and extract the WDK to Linux host,making sure the directory is CASE-INSENSITIVE(emphasis)
 
 compiation:
   cd /path/to/ntivshmem/src/.../driver
