@@ -6,8 +6,8 @@
 
   write: write back memory is required as well,use mov or xchg?
 
-  exactly since P6,lock prefix operations will use cache lock rather than bus
-  lock in appropriate cases
+  
+  performance considerations: exactly since P6,lock prefix operations will use cache lock rather than bus lock in appropriate cases!
 
   process order will also affect the order of read&write on shared
   memory,although the read&write are lock prefix operation(e.g. XCHG)
@@ -46,6 +46,8 @@
 
 
 
+
+
   todo 完整的大页操作 因为默认的WB所以我们只支持目标 源NT的一些基本操作 分成两个版本 原子和不原子 并且都能编译
 
   <isa>_<dest_memtype>_<op>(void* src,void* dest,unsigned long length)
@@ -63,6 +65,16 @@
   op:
     memswap
     memmove
+
+
+  current strategy:
+    lower-than 8byte:
+      write XCHG,read normal MOV
+    else:
+      write ERMS/SIMD write with mfence/clflushopt
+      read normal MOV!
+    else_nt_store:
+      please ensure this addr is 64byte alignment,and the whole cache line will not be used(in any form) atleast in the near future
 */
 
 #include <stdio.h>
@@ -181,7 +193,9 @@ static void __myatomic_memcpy_nt_avx(void* src,void* dest,unsigned long length) 
       "vmovntdq %%ymm0,(%[dest],%[off],1) \n\t"
       "vmovntdq %%ymm1,32(%[dest],%[off],1) \n\t"
       "sfence \n\t"
-      "clflushopt (%[dest],%[off],1)\n\t"
+      "clflushopt (%[dest],%[off],1)\n\t" /* ?? actually, the reorder of read is essentially cached read PRECEDE cached write,but we flush the cache line after write
+					     , this may produce a anti-reorder barrier(i guess)
+					     see SDM&StackOverFlow */
       :
       : [base] "r"(src), [dest] "r"(dest), [off] "r"(offset)
       : "ymm0", "ymm1"
