@@ -26,6 +26,8 @@
     else { printf("[ASSERT]"content"\n") ;exit(-1); } \
   } while(0);
 
+
+//todo WRITE 16byte  
 #define WRITE_HANDSHAKE(ctx_ptr)                                  \
   do {                                                            \
     void* _value_ptr = &(ctx_ptr->hello_handshake);               \
@@ -104,7 +106,7 @@ extern void host_rpc_del_node(struct _host_dispatch_node* node)
 
 extern struct _host_dispatch_node* host_rpc_create_node(enum host_dispatch_node_type type,
                                                         void* start_addr,
-							unsigned int length,
+							lint_t length,
 							rpc_routine_t* routine)
 {
   struct _host_dispatch_node* ptr = malloc(sizeof(struct _host_dispatch_node));
@@ -122,8 +124,7 @@ extern struct _host_dispatch_node* host_rpc_create_node(enum host_dispatch_node_
     return nullptr;
   }
 }							
-#pragma GCC push_options
-#pragma GCC optimize("-O0")
+
 void host_rpc_remove_nodes(struct _host_dispatch_node* head)
 {
   struct _host_dispatch_node* cur_node = head->next;
@@ -133,34 +134,16 @@ void host_rpc_remove_nodes(struct _host_dispatch_node* head)
   if(prev_node) //delete the one last omitted prev_node if exists
     host_rpc_del_node(prev_node);
 }
-#pragma GCC pop_options
+
 
 
 static bool is_init = false;
-static bool default_waiter(void* addr,host_rpc_ctx* rpc_ctx)
+static bool default_waiter(lint_t offset,host_rpc_ctx* rpc_ctx)
 {
-#ifdef _ENABLE_POSIX
-  if (!is_init) {
-    void* ptr = dlsym(RTLD_DEFAULT,"custom_request_init_monitor");
-    if(!ptr)
-      return false;
-    bool(*func)(struct _host_dispatch_node*) = (__typeof__(func))ptr;
-    bool ret = func(rpc_ctx->dispatch_ctx.disp_table);
-    if(ret)
-      is_init = true;
-    return ret;
-  }
-  void* ptr = dlsym(RTLD_DEFAULT,"custom_request_inhabit_monitor");
-  if(!ptr)
-    return false;
-  bool(*func)(void*) = (__typeof__(func))ptr;
-  return func(addr);
-#else
-  return false;
-#endif
+
 
 }
-static bool default_notifier(unsigned long offset,host_rpc_ctx* rpc_ctx)
+static bool default_notifier(lint_t offset,host_rpc_ctx* rpc_ctx)
 {
   return false;
 }
@@ -168,7 +151,7 @@ static bool default_notifier(unsigned long offset,host_rpc_ctx* rpc_ctx)
 
 extern host_rpc_ctx* host_rpc_new_ctx(
   void* begin_addr,
-  unsigned int length
+  lint_t length
 )
 {  
   assert(begin_addr != nullptr &&
@@ -213,11 +196,11 @@ extern bool host_rpc_check(host_rpc_ctx* ctx)
 //    goto failure;
   if(!(ctx->system_waiter) || !(ctx->system_notifier) )
     goto failure;
-  unsigned long _tmp_addr = (unsigned long)ctx->start_addr;
+  lint_t _tmp_addr = (lint_t)ctx->start_addr;
   if(_tmp_addr == 0 ||
      (_tmp_addr & (64 - 1)) != 0)
     goto failure;
-  unsigned int _tmp_length = ctx->length;
+  lint_t _tmp_length = ctx->length;
   if(_tmp_length < (32 * 1024 * 1024) ||  
      (_tmp_length & (_tmp_length - 1)) != 0 ||
      (_tmp_length & (64 - 1)) != 0 )
@@ -244,12 +227,12 @@ extern bool host_rpc_check(host_rpc_ctx* ctx)
         goto failure;
       if(ctx->dispatch_handshake.error_code)
         goto failure;
-      unsigned short _splits = ctx->dispatch_handshake.split_count;
-      unsigned int _per_splits = ctx->dispatch_handshake.bytes_per_split;
+      word_t _splits = ctx->dispatch_handshake.split_count;
+      lint_t _per_splits = ctx->dispatch_handshake.bytes_per_split;
       if(_splits == 0)
         goto failure;
       if(_per_splits < (2 * 1024 * 1024) ||
-         (_per_splits & (_per_splits - 1)) == 0)
+         (_per_splits & (_per_splits - 1)) != 0)
         goto failure;
       if( ! ((_splits * _per_splits) == _tmp_length))
         goto failure;
@@ -268,7 +251,7 @@ extern bool host_rpc_check_stage(host_rpc_ctx* ctx,enum host_rpc_state stage)
   if(stage == INIT ||
      stage == HH ||
      stage == DHH)
-    return host_rpc_check(ctx) && (unsigned long)ctx ? ( ctx->cur_state == stage ) : false;
+    return host_rpc_check(ctx) && (lint_t)ctx ? ( ctx->cur_state == stage ) : false;
   if(ctx == nullptr)
     goto failure;
 //  if(!(ctx->is_umonitor) && !(ctx->system_waiter))
@@ -293,13 +276,12 @@ extern bool host_rpc_check_stage(host_rpc_ctx* ctx,enum host_rpc_state stage)
   else
     goto failure;
   //continuation for the if == DH block
-  unsigned short c = 0;
-  unsigned int initial_length = 0;
+  byte_t c = 0;
+  lint_t initial_length = 0;
   struct _host_dispatch_node* cur_node = ctx->dispatch_ctx.disp_table;
   for(; cur_node != nullptr; c++, initial_length += cur_node->length, cur_node = cur_node->next)
   {
-    unsigned int len = cur_node->length;
-    unsigned long addr = (unsigned long)cur_node->start_addr;
+    lint_t addr = (lint_t)cur_node->start_addr;
     if(addr == 0 ||
        (addr & (64 - 1)) != 0)
       goto failure;
@@ -311,10 +293,11 @@ extern bool host_rpc_check_stage(host_rpc_ctx* ctx,enum host_rpc_state stage)
     //<start_addr 1byte><length-1 bytes><next_addr>
     //next_addr = start_addr + length
     //next_addr - length = start_addr
-    if((addr - initial_length) != (unsigned long)(ctx->start_addr))
+    lint_t len = cur_node->length;
+    if((addr - initial_length) != (lint_t)(ctx->start_addr))
       goto failure;
     switch(cur_node->type) {
-      case HUGE_SHM:
+      case HUGE_SHM:      
         if(len == 0 ||
 	  (len & (len - 1)) != 0 ||
           (len & (64 - 1)) != 0 )
@@ -374,8 +357,8 @@ static bool host_hello_handshake(host_rpc_ctx* ctx)
   }
   else {
     if(!(ctx->system_waiter))
-      return !false;
-    bool sys_waiter_stat = (ctx->system_waiter)(ctx->start_addr,ctx);
+      return true;//return !false;
+    bool sys_waiter_stat = (ctx->system_waiter)(0,ctx);
   }
   bool is_error = *cap_mask_addr | sys_waiter_stat;
   memset(
@@ -383,15 +366,15 @@ static bool host_hello_handshake(host_rpc_ctx* ctx)
     0,
     sizeof(struct _host_raw_hh)
   );
-  WRITE_HANDSHAKE(ctx);
+  WRITE_HANDSHAKE(ctx); //clean
   (ctx->system_notifier)(0,ctx);
   return is_error;
 }
 
 static bool host_dispatch_handshake(host_rpc_ctx* ctx)
 {
-  WRITE_HANDSHAKE(ctx);
-  bool* cap_mask_addr = ((bool*)(ctx->start_addr))+1;  
+  WRITE_HANDSHAKE(ctx); 
+  bool* cap_mask_addr = ((bool*)(ctx->start_addr))+2;
   [[deprecated]] if(ctx->is_umonitor) {
     __host_wait_umonitor(ctx->start_addr);
     abort();
@@ -408,8 +391,8 @@ static bool host_dispatch_handshake(host_rpc_ctx* ctx)
   }
   bool is_error = *cap_mask_addr | sys_waiter_stat;
   struct _host_raw_dhh v_padded_sample = { 0 };
-  struct _host_raw_dhh padded_sample = &v_padded_sample;
-  __myatomic_write(ctx->start_addr,padded_sample,WRITE_8BYTE);
+  struct _host_raw_dhh* padded_sample = &v_padded_sample;
+  __myatomic_write(ctx->start_addr,padded_sample,WRITE_8BYTE); //todo 16 byte
   (ctx->system_notifier)(0,ctx);
   //reserve the dhh for next stage checking(DH checking will access the field)
   return is_error;
@@ -429,38 +412,38 @@ static bool host_dispatch_handshake(host_rpc_ctx* ctx)
   3 OK
 
 */
-char host_rpc_handshake(host_rpc_ctx* ctx, unsigned short split_amount)
+byte_t host_rpc_handshake(host_rpc_ctx* ctx, word_t split_amount)
 {
   if (!host_rpc_check_stage(ctx,INIT)) {
-    (unsigned long)ctx ? (ctx->cur_state = TERMINATE) : 6767;
-    return (char)0;
+    (lint_t)ctx ? (ctx->cur_state = TERMINATE) : 6767;
+    return (byte_t)0;
   }
   ctx->cur_state = HH;
-  ctx->hello_handshake.flag = (char)1;
-  ctx->hello_handshake.cap_mask = (char)0;
+  ctx->hello_handshake.flag = (byte_t)1;
+  ctx->hello_handshake.cap_mask = (byte_t)0;
   ctx->hello_handshake.addr_length = ctx->length;
   if (!host_rpc_check_stage(ctx,HH)) {
     (ctx->cur_state = TERMINATE);
-    return (char)1;
+    return (byte_t)1;
   }    
   if (host_hello_handshake(ctx)) { //err = 1,i.e. true
     (ctx->cur_state = TERMINATE);
-    return (char)1;
+    return (byte_t)1;
   }
   ctx->cur_state = DHH;
-  ctx->dispatch_handshake.flag = (char)1;
-  ctx->dispatch_handshake.error_code = (char)1;
+  ctx->dispatch_handshake.flag = (byte_t)1;
+  ctx->dispatch_handshake.error_code = (byte_t)1;
   ctx->dispatch_handshake.split_count = split_amount;
-  ctx->dispatch_handshake.bytes_per_split = (unsigned int)((ctx->length) / split_amount);
+  ctx->dispatch_handshake.bytes_per_split = (int_t)((ctx->length) / split_amount);
   if (!host_rpc_check_stage(ctx,DHH)) {
     (ctx->cur_state = TERMINATE);
-    return (char)2;
+    return (byte_t)2;
   }
   if (host_dispatch_handshake(ctx)) { //err = 1,i.e. true
     (ctx->cur_state = TERMINATE);
-    return (char)2;
+    return (byte_t)2;
   }  
-  return (char)3;
+  return (byte_t)3;
 }
 
 extern bool host_rpc_set_dispatch(
@@ -483,38 +466,38 @@ extern bool host_rpc_set_dispatch(
 [[gnu::noreturn]] static void* host_dispatch_one_node_routine(void* ptr,bool is_umonitor)
 {
 
-  char** ptr_ptr = (char**)ptr;
+  byte_t** ptr_ptr = (byte_t**)ptr;
   struct _host_dispatch_node* cur_node = (struct _host_dispatch_node*)*ptr_ptr;
-  char** ptr_ptr2 = (ptr_ptr+sizeof(void*));
+  byte_t** ptr_ptr2 = (ptr_ptr+sizeof(void*));
   [[gnu::unused]] host_rpc_ctx* ctx = (host_rpc_ctx*)(*ptr_ptr2);
-  char flag_tobew[8] = {
-    [1] = (char)0,
-    [3] = (char)0,  //padded
-    [0] = (char)1,
-    [2] = (char)(cur_node->type),
-    0,0,0,0 //padded if HUGE_SHM does not exist
+  char flag_tobew[12] = {
+    [1] = (byte_t)0,
+    [3] = (byte_t)0,  //padded
+    [0] = (byte_t)1,
+    [2] = (byte_t)(cur_node->type),
+    0,0,0,0,0,0,0,0 //padded if HUGE_SHM does not exist
   };
   //与前面的initial_length不同 C语言数组访问默认是从0开始的 所以就是第1+四个(5个) 正好是HUGE_SHM len的起始地址
-  int* length_ptr_hshm = (int*)&(flag_tobew[4]);
+  int_t* length_ptr_hshm = (int_t*)&(flag_tobew[4]);
   void* start_addr = cur_node->start_addr;
   void* write_value_addr = flag_tobew;
   if(cur_node->type == HUGE_SHM)
   {
     *length_ptr_hshm = cur_node->length;
-    __myatomic_write(start_addr,write_value_addr,WRITE_8BYTE);
+    __myatomic_write(start_addr,write_value_addr,WRITE_8BYTE); //todo write 12byte
   }
   else {
-    __myatomic_write(start_addr,write_value_addr,WRITE_4BYTE);
+    __myatomic_write(start_addr,write_value_addr,WRITE_8BYTE); //todo 8byte : ok
   }
 LOOP:
   //notifier the termination of previous one,also represents the host writes the responde
-  ctx->system_notifier((unsigned long)ctx->start_addr - (unsigned long)start_addr,ctx);
+  ctx->system_notifier((lint_t)ctx->start_addr - (lint_t)start_addr,ctx);
 //  if(is_umonitor)
 //    __host_wait_umonitor(start_addr);
 //  else
   
   ctx->system_waiter(start_addr,ctx);
-  char push_back_val = 1;
+  byte_t push_back_val = 1;
   if(cur_node->type == FUNC)
     (cur_node->func)(cur_node), __myatomic_write(start_addr,&push_back_val,WRITE_BYTE);
   goto LOOP;
@@ -528,10 +511,10 @@ static inline void* host_dispatch_one_node_routine_system(void* ptr)
 {
   return host_dispatch_one_node_routine(ptr,false);
 }
-static inline void* host_dispatch_one_node_routine_umonitor(void* ptr)
-{
-  return host_dispatch_one_node_routine(ptr,true);
-}
+//static inline void* host_dispatch_one_node_routine_umonitor(void* ptr)
+//{
+//  return host_dispatch_one_node_routine(ptr,true);
+//}
 
 extern bool host_rpc_dispatch(
   host_rpc_ctx* ctx
@@ -539,7 +522,7 @@ extern bool host_rpc_dispatch(
 {
   ctx->cur_state = DH;
   if (!host_rpc_check_stage(ctx,DH)) {
-    (unsigned long)ctx ? (ctx->cur_state = TERMINATE) : 6767;
+    (lint_t)ctx ? (ctx->cur_state = TERMINATE) : 6767;
     return false;  
   }
   struct _host_dispatch_node* cur_node = ctx->dispatch_ctx.disp_table;
@@ -550,16 +533,16 @@ extern bool host_rpc_dispatch(
       break;
     pthread_t _placeholder;
     //malloc(sizeof(void*)*2); //specific waiter and
-    if(ctx->is_umonitor)
-      pthread_create(&_placeholder,nullptr,host_dispatch_one_node_routine_umonitor,(void*)cur_node);
+    if(false) //if(ctx->is_umonitor)
+//      pthread_create(&_placeholder,nullptr,host_dispatch_one_node_routine_umonitor,(void*)cur_node);
     else {
       LOG("using system waiter for dispatching");
-      char* base_ptr = malloc(sizeof(void*)*2); //specific waiter and
-      char** node_ptr = (char**)base_ptr;
+      byte_t* base_ptr = malloc(sizeof(void*)*2); //specific waiter and
+      byte_t** node_ptr = (byte_t**)base_ptr;
       //和上面同理 sizeof返回的是length不包括0 但是base_ptr包括0
-      char** ctx_ptr = (char**)(base_ptr+(sizeof(void*)));
-      *node_ptr = (char*)(cur_node);
-      *ctx_ptr = (char*)(ctx);
+      byte_t** ctx_ptr = (byte_t**)(base_ptr+(sizeof(void*)));
+      *node_ptr = (byte_t*)(cur_node);
+      *ctx_ptr = (byte_t*)(ctx);
       pthread_create(&_placeholder,nullptr,host_dispatch_one_node_routine_system,(void*)cur_node);
     }
     pthread_detach(_placeholder);

@@ -13,7 +13,21 @@
 #if !defined(__STDC_VERSION__) || !defined(__GNUC__) || (__STDC_VERSION__ < 2023L)
 #error "wrong platform"
 #endif
-//#pragma poison umonitor
+//#pragma poison umonitor  删除掉deprecated了的东西
+
+#if defined(__i386__) || defined(__i686__)
+typedef lint_t unsigned long long;
+typedef int_t unsigned long;
+#else //EM64T
+typedef lint_t unsigned long;
+typedef int_t unsigned int;
+#endif
+typedef word_t unsigned short;
+typedef byte_t unsigned char;
+
+static_assert(sizeof(lint_t) == 8);
+static_assert(sizeof(int_t) == 4);
+
 
 /*
 
@@ -25,34 +39,35 @@
 
 */
 
-
 struct _host_raw_hh {
   union {
     struct {
-      char flag;
-      char _ignoreme1;
-      char cap_mask; //deprecated,1 for client refuse, 0 for success
-      char _ignoreme2;
+      byte_t flag;
+      byte_t _ignoreme1;
+      byte_t cap_mask; //deprecated,1 for client refuse, 0 for success
+      byte_t _ignoreme2;
     };
-    unsigned int _ignoreme3;
+    int_t _head;
   };
-  unsigned int addr_length;
+  int_t _padding;
+  lint_t addr_length;
 }; //hello handshake
 
 struct _host_raw_dhh {
   alignas(4) union {
     struct {
-      char flag;
-      char error_code; //0 for ok
+      byte_t flag;
+      byte_t error_code; //0 for ok
     };
-    unsigned short _ignoreme;
+    word_t _ignoreme;
   };
-  unsigned short split_count;
-  unsigned int bytes_per_split;
+  word_t split_count;
+  int_t _padding;
+  lint_t bytes_per_split;
 }; //dispatch handshake
 
-static_assert(sizeof(struct _host_raw_hh) == 8);
-static_assert(sizeof(struct _host_raw_dhh) == 8);
+static_assert(sizeof(struct _host_raw_hh) == 16);
+static_assert(sizeof(struct _host_raw_dhh) == 16);
 
 enum host_rpc_state {
   TERMINATE = -1,INIT = 0,HH,DHH,DH
@@ -69,7 +84,7 @@ struct _host_dispatch_node {
   struct _host_dispatch_node* next;
   void* start_addr;
   alignas(8) union {
-    unsigned int length;
+    lint_t length;
     rpc_routine_t func;
     //length and func is conflict
   };
@@ -83,7 +98,7 @@ struct _host_dispatch_node {
 extern struct _host_dispatch_node* host_rpc_create_node(
   enum host_dispatch_node_type type,
   void* start_addr,
-  unsigned int length,
+  lint_t length,
   rpc_routine_t* routine
 );
  //malloc
@@ -94,12 +109,12 @@ extern void host_rpc_del_node(struct _host_dispatch_node* node);
 
 void host_rpc_remove_nodes(struct _host_dispatch_node* head); //remove a number of consequent nodes created by host_rpc_create_node
 typedef struct _host_rpc_ctx host_rpc_ctx;
-typedef bool(*host_rpc_waiter_t)(void* addr,host_rpc_ctx* rpc_ctx);
+typedef bool(*host_rpc_waiter_t)(lint_t offset,host_rpc_ctx* rpc_ctx);
 //number: 1 indexed
-typedef bool(*host_rpc_notifier_t)(unsigned short number,host_rpc_ctx* rpc_ctx);
+typedef bool(*host_rpc_notifier_t)(lint_t offset,host_rpc_ctx* rpc_ctx);
 typedef struct _host_rpc_ctx {
   void* start_addr;
-  unsigned int length;  
+  lint_t length;  
   alignas(8) union 
   {
     struct _host_raw_hh hello_handshake;
@@ -129,7 +144,7 @@ typedef struct _host_rpc_ctx {
 
   return: available ptr or nullptr
 */
-extern host_rpc_ctx* host_rpc_new_ctx(void* begin_addr,unsigned int length);
+extern host_rpc_ctx* host_rpc_new_ctx(void* begin_addr,lint_t length);
 
 /*
   delete a ctx created by host_rpc_new_ctx

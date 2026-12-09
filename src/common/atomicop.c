@@ -1,3 +1,4 @@
+
 /*
   cross platform OS independent atomic utility
   read: write back memory is required,using memory bariier to guarantee read
@@ -18,8 +19,9 @@
 
   why not use GCC atomic intrinsics? emm... actually the GCC atomic intrinsics
   can not guarantee atomic-ity without OS participation,and gcc aotmic
-  intrinsics will roll-back to software implementation in some cases notes as
-  to read operations for greater than single byte: the low-level assembly
+  intrinsics will roll-back to software implementation in some cases.
+  
+  note as to read operations for greater than single byte: the low-level assembly
   implementation are ordinary MOV instructions for READ OP,because MOV
   instruction of x86 can guarantee atomic in most cases,but there's some
   exceptions: read op greater than single byte,if the addr is unaligned(see
@@ -32,6 +34,7 @@
   out old value see IA32SDM strategy of WB memory caching,memory order,bus
   locks
 
+  Preventing memory reorder see :
   https://stackoverflow.com/questions/80012673/in-exactly-what-situations-does-loads-may-be-reordered-with-earlier-stores-to-d
 
   macro options:
@@ -340,7 +343,6 @@ error:
 
 [[gnu::sysv_abi]] bool __myatomic_read(void* volatile in_addr, void* volatile out_addr,
                      unsigned int number) {
-  // todo CMPXCHG for read instead of MOV
   if ((in_addr == nullptr) || (out_addr == nullptr)) goto error;
 
   register void* out_ptr = out_addr;
