@@ -192,7 +192,7 @@ static void __myatomic_memcpy_nt_avx(void* src,void* dest,unsigned long length) 
       "vmovdqa 32(%[base],%[off],1),%%ymm1 \n\t"
       "vmovntdq %%ymm0,(%[dest],%[off],1) \n\t"
       "vmovntdq %%ymm1,32(%[dest],%[off],1) \n\t"
-      "sfence \n\t"
+      "sfence \n\t" //NT会以WT还是WC的方式写来着 反正无论如何 sfence是作用于NT的
       "clflushopt (%[dest],%[off],1)\n\t" /* ?? actually, the reorder of read is essentially cached read PRECEDE cached write,but we flush the cache line after write
 					     , this may produce a anti-reorder barrier(i guess)
 					     see SDM&StackOverFlow */

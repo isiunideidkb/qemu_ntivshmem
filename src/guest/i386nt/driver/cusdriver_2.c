@@ -8,67 +8,6 @@
 #error "wrong stdc version"
 #endif
 
-// note : do not linked with CRT, use -nostdlib,this is a part of
-// WindowsKernelDriverRoutine with using different compiler
-
-// note
-/*
-The address range provided to the MONITOR instruction must be of write-back
-caching type. Only write-back memory type stores to the monitored address range
-will trigger the monitor hardware. If the address range is not in memory of
-write-back type, the address monitor hardware may not be set up properly or the
-monitor hardware may not be armed. Software is also responsible for ensuring
-that
-
-
-The address range provided to the MONITOR instruction must be of write-back
-caching type. Only write-back memory type stores to the monitored address range
-will trigger the monitor hardware. If the address range is not in memory of
-write-back type, the address monitor hardware may not be set up properly or the
-monitor hardware may not be armed. Software is also responsible for ensuring
-that
-• Writes that are not intended to cause the exit of a busy loop do not
-write to a location within the address region being monitored by the monitor
-hardware,
-• Writes intended to cause the exit of a busy loop are written to
-locations within the monitored address region.
-
-MONITOR/MWAIT不支持Virtual-8086模式
-See IA33 SDM Volume 3, Chapter 11.10.4
-*/
-
-
-
-#define PASSIVE_LEVEL       0
-#define APC_LEVEL           1
-#define DISPATCH_LEVEL      2
-#define CMCI_LEVEL          5
-#define CLOCK_LEVEL         13
-#define IPI_LEVEL           14
-#define POWER_LEVEL         30
-#define HIGH_LEVEL          31
-
-typedef unsigned char irql_t;
-
-//[[gnu::stdcall]] extern void KeGetCurrentIrql();
-
-[[gnu::stdcall]] extern void KeRaiseIrql(
-    irql_t   NewIrql,
-    irql_t*  OldIrql
-);
-
-[[gnu::stdcall]] extern void KeLowerIrql(
-    irql_t  NewIrql
-);
-
-//[[gnu::stdcall]] irql_t KeGetCurrentIrql(void);
-//KeRegisterNmiCallback Since Windows Server 2003
-//KeDeregisterNmiCallback Since Windows Sever 2003
-//[[gnu::stdcall]] KeBugCheck
-
-
-
-//hack 
 [[gnu::cdecl]] extern void CusLog(const char* fmt, ...) __asm__("_cus_log");
 
 static_assert(sizeof(unsigned int) == 4);
@@ -94,7 +33,7 @@ static inline bool is_support_monitor() {
   return false;
 }
 
-[[gnu::cdecl]] extern bool monitor_init() {
+[[gnu::cdecl,deprecated]] extern bool monitor_init() {
   unsigned int eax, ebx, ecx, edx;
   unsigned int out_eax, out_edx;
 monitor_init_retry:
@@ -181,12 +120,7 @@ monitor_init_retry:
 
 */
 
-[[gnu::target("sse3"),gnu::cdecl]] extern void monitor_addr_and_wait_until_z(void* addr) {
-  //todo IRQL 判断 KeRegisterNmiCallback then KeBugCheckEx  防止NMI中断打断 打断了就直接蓝屏 !
-  irql_t prev_level;
-  KeRaiseIrql(HIGH_LEVEL,&prev_level);
-  //内核编程会切换上下文导致Monitor不管用 强制设置让内核不允许切换上下文 必须干到LowerIrql为止 Logical核心一次只能有一个
-
+[[gnu::target("sse3"),gnu::cdecl,deprecated]] extern void monitor_addr_and_wait_until_z(void* addr) {
   if(!is_support_monitor())
     return;
 //todo check CPUID.05H.EDX[7:4]  c-state count
@@ -223,17 +157,12 @@ monitor_init_retry:
     : [addr]"rm"(addr)
     : "edi","esi"
   );
-  KeLowerIrql(prev_level);
-  //todo monitor until zero/one
   return;
 }
 
 
 
-[[gnu::target("sse3"),gnu::cdecl]] extern void monitor_addr_and_wait_until_o(void* addr) {
-  irql_t prev_level;
-  //todo IRQL 判断 KeRegisterNmiCallback then KeBugCheckEx  防止NMI中断打断 打断了就直接蓝屏 !
-  KeRaiseIrql(HIGH_LEVEL,&prev_level);
+[[gnu::target("sse3"),gnu::cdecl,deprecated]] extern void monitor_addr_and_wait_until_o(void* addr) {
   if(!is_support_monitor())
     return;
   __asm__ volatile (
@@ -269,6 +198,5 @@ monitor_init_retry:
     : [addr]"rm"(addr)
     : "edi"
   );
-  KeLowerIrql(prev_level);
   return;
 }

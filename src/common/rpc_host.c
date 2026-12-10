@@ -140,11 +140,11 @@ void host_rpc_remove_nodes(struct _host_dispatch_node* head)
 static bool is_init = false;
 static bool default_waiter(lint_t offset,host_rpc_ctx* rpc_ctx)
 {
-
-
+//use init_monitor/inhabit_monitor  
 }
 static bool default_notifier(lint_t offset,host_rpc_ctx* rpc_ctx)
 {
+//use request_interrupt
   return false;
 }
 
