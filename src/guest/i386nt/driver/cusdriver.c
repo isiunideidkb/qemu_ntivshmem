@@ -7,6 +7,8 @@
 
 //stdcall for default
 
+//todo improve cus_handle_interrupt_callback
+
 #pragma gcc diagnostic push
 #pragma clang diagnostic ignored "-Wignored-pragma-intrinsic"
 #pragma clang diagnostic ignored "-Wmicrosoft-enum-forward-reference"
@@ -426,19 +428,48 @@ static NTSTATUS cus_ioctl_phys_addr(PVOID buf, ULONG in_len, ULONG out_len, PULO
 
 /* HANDS-OFF: hand-written ISR body lives here.  Do not generate code.
  * PKINTERRUPT is already a pointer; WDK has no bare KINTERRUPT typedef. */
-static _Bool is_init = false;
+static _Bool intr_is_occupied = false;
+static _Bool __is_init = false;
+static _Bool check_if_its_exists() {
+   
+}
+
 static BOOLEAN cus_handle_interrupt_callback(PKINTERRUPT intr_obj, void* service_context) {
 /*
   客户端编写指南 适用于Hacked qemu ivshmem-pci.h
-  由于这个中断路由是多设备共享 必须要标识那个中断是设备发出的 即 数据 readable  然后看信息
-  先判断 是否是 readable 也就是准备了数据 如果不是直接跳过 注意 此过程需要用cmpxchg保证原子性
-  然后就可以了
+  由于这个中断路由是多设备共享 并且中断的请求是同步的 我们需要
+    判断是否有事件 因为中断是共用的 then
+    处理者只能有一个人 所以需要有一个once_flag 用 intr_is_occupied 做一个atomic try_lock 失败的人离开
+
+    一定要写设备完毕后在释放 intr_is_occupied 因为这最差情况会导致 重复出现 这无所谓 我们宁可重复出现也不愿意少 必须这个顺序 然后呢 在is_avail后做一个防止重复的即可
 */
-  g_bar0_base_addr 
-  bool* is_avail = (bool*)&g_bar4_base_addr;
+  g_bar0_base_addr
+  _Bool* _intr_is_occupied = &intr_is_occupied;
+  unsigned int* is_avail = (unsigned int*)&g_bar4_base_addr;
   if(! (*is_avail))
     return 1;
-  unsigned long* offset = g_bar4_base_addr;
+
+  _Bool is_acquired = false;
+  //acquire
+  __asm__ volatile(
+    "movl, $0,%%eax \n\t"
+    "cmpxchgl $1,(%[is_occ]) \n\t"
+    : "=@ccz"(is_acquired)
+    : [is_occ]"r"(_intr_is_occupied)
+    : "eax"
+  );
+  if(!is_acquired) {
+    return 1;
+  }
+  unsigned long long* ptr = (unsigned long*)&g_bar0_base_addr;
+  //release
+  __asm__ volatile(
+    "xchgb $0,(%[is_occ])"
+    :
+    : [is_occ]"r"(_intr_is_occupied)
+    :
+  );
+  *is_avail = 1; //notify device
 //  KeBugCheck(0x000000E2); //BSOD
   
   return 1;
